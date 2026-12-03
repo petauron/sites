@@ -35,8 +35,8 @@ def _write_minimal_repo(root: Path, *, sites: list[dict] | None = None, default_
     (site_dir / "index.html").write_text(
         "<!doctype html><link rel='stylesheet' href='assets/style.css'>"
         "<a href='en/index.html#top'>EN</a><a href='en/'>EN dir</a>"
-        "<a href='#section'>Jump</a><a href='https://example.com'>Ext</a>"
-        "<img src='assets/mark.svg'>",
+        "<a href='en/.'>EN dot</a><a href='#section'>Jump</a>"
+        "<a href='https://example.com'>Ext</a><img src='assets/mark.svg'>",
         encoding="utf-8",
     )
     (site_dir / "en" / "index.html").write_text(
@@ -142,6 +142,17 @@ class PackageTests(unittest.TestCase):
             _write_minimal_repo(root)
             (root / "sites" / "demo" / "en" / "index.html").write_text(
                 "<a href='../../README.md'>Escape</a>", encoding="utf-8"
+            )
+            with self.assertRaises(SystemExit) as ctx:
+                package.build_bundle(root)
+            self.assertIn("link escapes site root", str(ctx.exception))
+
+    def test_rejects_encoded_path_escape_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_repo(root)
+            (root / "sites" / "demo" / "en" / "index.html").write_text(
+                "<a href='%2e%2e/%2e%2e/README.md'>Escape</a>", encoding="utf-8"
             )
             with self.assertRaises(SystemExit) as ctx:
                 package.build_bundle(root)

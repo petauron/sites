@@ -50,7 +50,7 @@ def verify_relative_links(site_id: str, site_files: dict[str, bytes]) -> None:
             path = unquote(parsed.path)
             if not path:
                 continue
-            is_dir_ref = path.endswith("/") or path in (".", "..")
+            is_dir_ref = path.endswith(("/", "/.", "/..")) or path in (".", "..")
             if path.startswith("/"):
                 base = path.lstrip("/")
                 normalized = posixpath.normpath(base) if base else "."

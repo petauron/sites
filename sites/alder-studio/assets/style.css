@@ -25,7 +25,7 @@ h1 { font-size: clamp(2.1rem, 4.2vw, 3.2rem); line-height: 1.12; letter-spacing:
 .elevation { background: var(--surface); border: 1px solid var(--line); padding: 18px; }
 .section { padding: 40px 0 56px; border-top: 1px solid var(--line); }
 .section-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
-.section-bar h2 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+.section-bar h1, .section-bar h2 { margin: 0; font-size: 1.35rem; font-weight: 600; }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .tab { border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 6px 14px; font-size: 0.84rem; cursor: pointer; }
 .tab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }

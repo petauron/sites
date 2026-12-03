@@ -28,7 +28,7 @@ h1 { font-size: clamp(2rem, 4vw, 2.95rem); line-height: 1.15; margin: 0 0 16px; 
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
 .section { padding: 40px 0 54px; border-top: 1px solid var(--line); }
-.section h2 { margin: 0 0 22px; font-size: 1.48rem; }
+.section h1, .section h2 { margin: 0 0 22px; font-size: 1.48rem; }
 .lots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .lot { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 .lot h3 { margin: 0 0 6px; font-size: 1.1rem; }

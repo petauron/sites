@@ -32,7 +32,7 @@ h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.18; margin: 0 0 18px; fon
 .plate-caption { margin: 14px 0 0; font-family: system-ui, -apple-system, sans-serif; font-size: 0.82rem; color: var(--muted); display: flex; justify-content: space-between; }
 .section { padding: 40px 0 56px; border-top: 1px solid var(--line); }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-.section-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; }
+.section-head h1, .section-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; font-family: system-ui, -apple-system, sans-serif; }
 .filter-btn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 7px 14px; font-size: 0.86rem; cursor: pointer; }
 .filter-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
