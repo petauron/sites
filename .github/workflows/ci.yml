@@ -1,0 +1,111 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ github.base_ref || 'none' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine CI scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          run_ci=true
+          scope_reason='full-default'
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$BASE_REF" = "main" ] && [ -n "$BASE_SHA" ] && [ -n "$HEAD_SHA" ] && \
+             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+             git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+            if cls="$(sh scripts/classify-ci-changes.sh --git "$BASE_SHA" "$HEAD_SHA")"; then
+              parsed="$(printf '%s\n' "$cls" | awk -F= '$1 == "run_ci" { print $2 }')"
+              if [ "$parsed" = "true" ] || [ "$parsed" = "false" ]; then
+                run_ci="$parsed"
+                scope_reason='pull-request-diff'
+              else
+                scope_reason='classifier-parse-fallback'
+              fi
+            else
+              scope_reason='classifier-exit-fallback'
+            fi
+          fi
+          echo "Scope ($scope_reason): run_ci=$run_ci"
+          echo "run_ci=$run_ci" >> "$GITHUB_OUTPUT"
+      - name: Check scripts and version metadata
+        if: steps.scope.outputs.run_ci == 'true'
+        run: |
+          set -eu
+          sh -n scripts/classify-ci-changes.sh
+          python3 -m py_compile scripts/package.py scripts/publish_r2.py
+          manifest_version="$(jq -ser '
+            if length == 1
+               and (.[0] | type == "object" and length == 1)
+               and (.[0]["."] | type == "string")
+               and (.[0]["."] | (contains("\n") | not) and (contains("\r") | not))
+               and (.[0]["."] | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-alpha\\.[0-9]+)?\\z"))
+            then .[0]["."]
+            else error("invalid manifest version")
+            end
+          ' .release-please-manifest.json)"
+          printf '%s\n' "$manifest_version" > "$RUNNER_TEMP/expected-version-nl"
+          printf '%s' "$manifest_version" > "$RUNNER_TEMP/expected-version-raw"
+          cmp -s version.txt "$RUNNER_TEMP/expected-version-nl" || cmp -s version.txt "$RUNNER_TEMP/expected-version-raw"
+      - name: Package and verify static sites bundle
+        if: steps.scope.outputs.run_ci == 'true'
+        run: |
+          set -eu
+          python3 scripts/package.py
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import tarfile
+
+          version = Path("version.txt").read_text().strip()
+          archive_name = f"sites-v{version}.tar.gz"
+          archive_path = Path("dist") / archive_name
+          inventory = json.loads(Path("dist/release.json").read_text())
+          archive_sha = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+          assert inventory == {"version": version, "archives": {archive_name: archive_sha}}
+
+          catalog = json.loads(Path("sites.json").read_text())
+          site_ids = [item["id"] for item in catalog["sites"]]
+          assert catalog["defaultSite"] in site_ids
+
+          with tarfile.open(archive_path, "r:gz") as tf:
+              members = {m.name: m for m in tf.getmembers()}
+              assert len(members) == len(tf.getmembers())
+              manifest = json.loads(tf.extractfile(members["manifest.json"]).read())
+              entries = manifest["files"]
+              assert len(entries) == len(members) - 1
+              for entry in entries:
+                  name = entry["path"]
+                  assert entry["executable"] is False
+                  assert members[name].mode == 0o644
+                  data = tf.extractfile(members[name]).read()
+                  assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+                  assert data == Path(name).read_bytes()
+                  if name.endswith(".html"):
+                      data.decode("utf-8")
+              names = {entry["path"] for entry in entries}
+              required = {"LICENSE", "README.md", "sites.json"} | {f"sites/{sid}/index.html" for sid in site_ids}
+              assert required <= names
+              assert "caddy" not in names and "daylight" not in names
+          PY

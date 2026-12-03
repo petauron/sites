@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "defaultSite": "sugar-glider",
+  "sites": [
+    {
+      "id": "sugar-glider",
+      "name": {
+        "en": "Sugar Glider Club",
+        "zh-CN": "蜜袋鼯俱乐部"
+      },
+      "description": {
+        "en": "Bilingual illustrated guide to sugar gliders, coat markings, care, and behaviour.",
+        "zh-CN": "双语蜜袋鼯科普站，涵盖花色图鉴、习性、饲养指南与小测验。"
+      },
+      "entry": "index.html"
+    }
+  ]
+}
