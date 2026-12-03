@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" role="img" aria-label="Pressed ginkgo leaf plate">
+  <rect width="420" height="300" fill="#f7f3e8"/>
+  <rect x="16" y="16" width="388" height="268" fill="none" stroke="#c8bfa8" stroke-width="1.2"/>
+  <path d="M210 256 C209 218 208 188 210 156" fill="none" stroke="#7c6c3b" stroke-width="3" stroke-linecap="round"/>
+  <path d="M210 158 C162 146 122 108 128 66 C152 54 184 58 206 86 C209 64 214 64 218 86 C238 56 270 54 294 68 C298 110 258 146 210 158 Z" fill="#c9a542" stroke="#8f7225" stroke-width="1.5"/>
+  <g stroke="#9b7d2c" stroke-width="1" opacity="0.65">
+    <line x1="210" y1="156" x2="152" y2="78"/>
+    <line x1="210" y1="156" x2="178" y2="70"/>
+    <line x1="210" y1="156" x2="244" y2="70"/>
+    <line x1="210" y1="156" x2="270" y2="80"/>
+  </g>
+  <text x="32" y="268" fill="#6b7468" font-family="Georgia, serif" font-size="12">PLATE II · GINKGO BILOBA</text>
+</svg>

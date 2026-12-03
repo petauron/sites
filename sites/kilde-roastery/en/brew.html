@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="Calculate target brew water, bloom volume, and draw-down time by dose and brewer.">
+<title>Brew calculator · Kilde Roastery</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="alternate" hreflang="zh-CN" href="../brew.html">
+<script defer src="../assets/app.js"></script>
+</head>
+<body>
+<header class="header">
+  <div class="wrap header-inner">
+    <a class="logo" href="index.html">Kilde Roastery</a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="index.html">Current lots</a>
+      <a href="brew.html">Brew calculator</a>
+    </nav>
+    <nav class="lang" aria-label="Language">
+      <a href="../brew.html" lang="zh-CN">中文</a>
+      <a href="brew.html" lang="en" aria-current="true">EN</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="section">
+    <h2>Brew ratio calculator</h2>
+    <div class="calc">
+      <div>
+        <div class="field">
+          <label for="method">Brewer</label>
+          <select id="method">
+            <option value="v60">Conical V60 (1:16)</option>
+            <option value="kalita">Flat-bottom dripper (1:15.5)</option>
+            <option value="espresso">Single-origin espresso (1:2.2)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dose">Coffee dose (g)</label>
+          <input id="dose" type="number" min="8" max="60" value="15">
+        </div>
+      </div>
+      <dl class="readout">
+        <dt>Target water / yield</dt>
+        <dd id="water-out">240 g</dd>
+        <dt>Bloom pour</dt>
+        <dd id="bloom-out">38 g / 40s</dd>
+        <dt>Target brew time</dt>
+        <dd id="time-out">2:45 – 3:05</dd>
+      </dl>
+    </div>
+  </section>
+</main>
+<footer class="wrap footer">
+  <span>Kilde Roastery · Brew Guide</span>
+  <a href="index.html">Back to lots</a>
+</footer>
+</body>
+</html>

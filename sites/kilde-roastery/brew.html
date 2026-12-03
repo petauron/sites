@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="根据咖啡粉量与器具快速换算注水量、闷蒸水量与目标萃取时间。">
+<title>冲煮计算器 · 溪岸烘焙坊</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="alternate" hreflang="en" href="en/brew.html">
+<script defer src="assets/app.js"></script>
+</head>
+<body>
+<header class="header">
+  <div class="wrap header-inner">
+    <a class="logo" href="index.html">溪岸烘焙坊 <span lang="en">Kilde Roastery</span></a>
+    <nav class="nav" aria-label="主导航">
+      <a href="index.html">当季微批次</a>
+      <a href="brew.html">冲煮计算器</a>
+    </nav>
+    <nav class="lang" aria-label="语言">
+      <a href="brew.html" lang="zh-CN" aria-current="true">中文</a>
+      <a href="en/brew.html" lang="en">EN</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="section">
+    <h2>粉水比冲煮计算器</h2>
+    <div class="calc">
+      <div>
+        <div class="field">
+          <label for="method">冲煮方式</label>
+          <select id="method">
+            <option value="v60">锥形滤杯 V60（1:16）</option>
+            <option value="kalita">平底蛋糕杯（1:15.5）</option>
+            <option value="espresso">单品意式浓缩（1:2.2）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dose">干粉克重（g）</label>
+          <input id="dose" type="number" min="8" max="60" value="15">
+        </div>
+      </div>
+      <dl class="readout">
+        <dt>目标总注水 / 液重</dt>
+        <dd id="water-out">240 g</dd>
+        <dt>闷蒸建议</dt>
+        <dd id="bloom-out">38 g / 40s</dd>
+        <dt>参考总时间</dt>
+        <dd id="time-out">2:45 – 3:05</dd>
+      </dl>
+    </div>
+  </section>
+</main>
+<footer class="wrap footer">
+  <span>溪岸烘焙坊 · 冲煮指南</span>
+  <a href="index.html">返回豆单</a>
+</footer>
+</body>
+</html>

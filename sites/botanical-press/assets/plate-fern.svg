@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" role="img" aria-label="Pressed fern botanical plate">
+  <rect width="420" height="300" fill="#f7f3e8"/>
+  <rect x="16" y="16" width="388" height="268" fill="none" stroke="#c8bfa8" stroke-width="1.2"/>
+  <path d="M210 264 C208 205 206 135 212 42" fill="none" stroke="#3c5e42" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#4d7554" opacity="0.92">
+    <ellipse cx="176" cy="218" rx="34" ry="11" transform="rotate(-18 176 218)"/>
+    <ellipse cx="244" cy="212" rx="34" ry="11" transform="rotate(18 244 212)"/>
+    <ellipse cx="172" cy="184" rx="38" ry="11" transform="rotate(-20 172 184)"/>
+    <ellipse cx="248" cy="178" rx="38" ry="11" transform="rotate(20 248 178)"/>
+    <ellipse cx="176" cy="148" rx="35" ry="10" transform="rotate(-22 176 148)"/>
+    <ellipse cx="244" cy="142" rx="35" ry="10" transform="rotate(22 244 142)"/>
+    <ellipse cx="184" cy="114" rx="28" ry="9" transform="rotate(-25 184 114)"/>
+    <ellipse cx="238" cy="110" rx="28" ry="9" transform="rotate(25 238 110)"/>
+    <ellipse cx="192" cy="82" rx="20" ry="7" transform="rotate(-28 192 82)"/>
+    <ellipse cx="230" cy="80" rx="20" ry="7" transform="rotate(28 230 80)"/>
+    <ellipse cx="212" cy="54" rx="9" ry="16"/>
+  </g>
+  <text x="32" y="268" fill="#6b7468" font-family="Georgia, serif" font-size="12">PLATE I · DRYOPTERIS</text>
+</svg>

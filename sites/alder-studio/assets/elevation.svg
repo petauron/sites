@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 280" role="img" aria-label="Architectural timber pavilion elevation drawing">
+  <rect width="440" height="280" fill="#ffffff"/>
+  <g stroke="#d6d8db" stroke-width="1">
+    <line x1="24" y1="230" x2="416" y2="230"/>
+    <line x1="24" y1="180" x2="416" y2="180" stroke-dasharray="3 4"/>
+    <line x1="24" y1="120" x2="416" y2="120" stroke-dasharray="3 4"/>
+  </g>
+  <polygon points="56,112 384,84 384,96 56,124" fill="#253445"/>
+  <rect x="86" y="122" width="268" height="108" fill="#f4f4f2" stroke="#171819" stroke-width="1.8"/>
+  <g stroke="#171819" stroke-width="1.5">
+    <line x1="153" y1="116" x2="153" y2="230"/>
+    <line x1="220" y1="110" x2="220" y2="230"/>
+    <line x1="287" y1="104" x2="287" y2="230"/>
+  </g>
+  <rect x="166" y="144" width="42" height="86" fill="#dce3ea" stroke="#253445" stroke-width="1.2"/>
+  <rect x="234" y="144" width="42" height="54" fill="#dce3ea" stroke="#253445" stroke-width="1.2"/>
+  <text x="24" y="256" fill="#5d6166" font-family="Helvetica, Arial, sans-serif" font-size="11" letter-spacing="2">SECTION A–A · TIMBER &amp; LIME STONE · 1:100</text>
+</svg>

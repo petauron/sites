@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 280" role="img" aria-label="Pour-over dripper and server diagram">
+  <rect width="420" height="280" fill="#faf6f1"/>
+  <path d="M148 56 L272 56 L228 134 L192 134 Z" fill="#fff" stroke="#9d4d25" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M168 74 L252 74" stroke="#d9b49c" stroke-width="2" stroke-dasharray="4 4"/>
+  <path d="M174 134 L246 134 L268 232 L152 232 Z" fill="#fff" stroke="#241c17" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M162 188 L258 188 L266 230 L154 230 Z" fill="#8b4622" opacity="0.82"/>
+  <path d="M258 156 C290 156 292 208 263 214" fill="none" stroke="#241c17" stroke-width="3"/>
+  <circle cx="210" cy="156" r="4" fill="#9d4d25"/>
+  <circle cx="210" cy="171" r="3" fill="#9d4d25" opacity="0.7"/>
+  <text x="26" y="258" fill="#6f5f55" font-family="system-ui, sans-serif" font-size="12" letter-spacing="2">SMALL-BATCH FILTER ROAST · 93°C</text>
+</svg>

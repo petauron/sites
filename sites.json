@@ -13,6 +13,42 @@
         "zh-CN": "双语蜜袋鼯科普站，涵盖花色图鉴、习性、饲养指南与小测验。"
       },
       "entry": "index.html"
+    },
+    {
+      "id": "botanical-press",
+      "name": {
+        "en": "Botanical Press",
+        "zh-CN": "植物志馆"
+      },
+      "description": {
+        "en": "Editorial herbarium archive with illustrated specimen plates and field notes.",
+        "zh-CN": "植物标本与手绘博物志静态站，含标本检索与野外记录。"
+      },
+      "entry": "index.html"
+    },
+    {
+      "id": "kilde-roastery",
+      "name": {
+        "en": "Kilde Roastery",
+        "zh-CN": "溪源烘焙"
+      },
+      "description": {
+        "en": "Small-batch coffee roastery showcase with seasonal lots and interactive pour-over calculator.",
+        "zh-CN": "小批次咖啡烘焙展示站，含当季豆单与手冲参数计算器。"
+      },
+      "entry": "index.html"
+    },
+    {
+      "id": "alder-studio",
+      "name": {
+        "en": "Alder Studio",
+        "zh-CN": "桤木建筑事务所"
+      },
+      "description": {
+        "en": "Minimalist timber architecture portfolio with spatial typology index and study notes.",
+        "zh-CN": "极简木构建筑事务所作品集，含项目索引与类型筛选。"
+      },
+      "entry": "index.html"
     }
   ]
 }

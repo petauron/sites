@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" role="img" aria-label="Pressed camellia botanical plate">
+  <rect width="420" height="300" fill="#f7f3e8"/>
+  <rect x="16" y="16" width="388" height="268" fill="none" stroke="#c8bfa8" stroke-width="1.2"/>
+  <path d="M168 260 C186 215 198 175 214 134" fill="none" stroke="#485f46" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="164" cy="196" rx="34" ry="16" transform="rotate(-24 164 196)" fill="#4a6e50"/>
+  <ellipse cx="242" cy="184" rx="30" ry="15" transform="rotate(20 242 184)" fill="#587c5d"/>
+  <g transform="translate(218 116)">
+    <circle cx="0" cy="-24" r="24" fill="#c76862" opacity="0.88"/>
+    <circle cx="24" cy="-6" r="24" fill="#d17771" opacity="0.88"/>
+    <circle cx="15" cy="20" r="24" fill="#c76862" opacity="0.88"/>
+    <circle cx="-15" cy="20" r="24" fill="#d17771" opacity="0.88"/>
+    <circle cx="-24" cy="-6" r="24" fill="#c76862" opacity="0.88"/>
+    <circle cx="0" cy="0" r="14" fill="#e5b85c"/>
+  </g>
+  <text x="32" y="268" fill="#6b7468" font-family="Georgia, serif" font-size="12">PLATE III · CAMELLIA JAPONICA</text>
+</svg>

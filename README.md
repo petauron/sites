@@ -9,6 +9,9 @@ Sites are registered in [sites.json](sites.json) and stored under `sites/<id>/`:
 | Site ID | Name | Entry |
 | --- | --- | --- |
 | `sugar-glider` | Sugar Glider Club / 蜜袋鼯俱乐部 | `sites/sugar-glider/index.html` |
+| `botanical-press` | Botanical Press / 植物志馆 | `sites/botanical-press/index.html` |
+| `kilde-roastery` | Kilde Roastery / 溪源烘焙 | `sites/kilde-roastery/index.html` |
+| `alder-studio` | Alder Studio / 桤木建筑事务所 | `sites/alder-studio/index.html` |
 
 ## Adding or updating a site
 

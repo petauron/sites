@@ -2,11 +2,14 @@
 """Build immutable multi-site static bundle; no third-party Python dependency."""
 import gzip
 import hashlib
+from html.parser import HTMLParser
 import io
 import json
 from pathlib import Path
+import posixpath
 import re
 import tarfile
+from urllib.parse import unquote, urlsplit
 
 SITE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 SITE_MEMBER_PATTERN = re.compile(
@@ -15,6 +18,59 @@ SITE_MEMBER_PATTERN = re.compile(
 MAX_SITE_COUNT = 32
 MAX_TOTAL_FILES = 2048
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
+
+
+class _LinkExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.refs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for attr, value in attrs:
+            if attr in ("href", "src") and value is not None:
+                self.refs.append(value)
+
+
+def verify_relative_links(site_id: str, site_files: dict[str, bytes]) -> None:
+    """Ensure every local href/src in HTML files stays within sites/<site_id>/ and exists."""
+    for rel_html, raw_bytes in sorted(site_files.items()):
+        if not rel_html.endswith(".html"):
+            continue
+        parser = _LinkExtractor()
+        parser.feed(raw_bytes.decode("utf-8"))
+        parser.close()
+        html_dir = posixpath.dirname(rel_html)
+        for raw_ref in parser.refs:
+            ref = raw_ref.strip()
+            if not ref:
+                continue
+            parsed = urlsplit(ref)
+            if parsed.scheme or parsed.netloc:
+                continue
+            path = unquote(parsed.path)
+            if not path:
+                continue
+            is_dir_ref = path.endswith("/") or path in (".", "..")
+            if path.startswith("/"):
+                base = path.lstrip("/")
+                normalized = posixpath.normpath(base) if base else "."
+            else:
+                joined = posixpath.join(html_dir, path) if html_dir else path
+                normalized = posixpath.normpath(joined)
+            if normalized == ".." or normalized.startswith("../"):
+                raise SystemExit(
+                    f"link escapes site root in sites/{site_id}/{rel_html}: {raw_ref}"
+                )
+            if normalized == ".":
+                candidate = "index.html"
+            elif is_dir_ref:
+                candidate = f"{normalized}/index.html"
+            else:
+                candidate = normalized
+            if candidate not in site_files:
+                raise SystemExit(
+                    f"broken relative link in sites/{site_id}/{rel_html}: {raw_ref} -> {candidate}"
+                )
 
 
 def load_catalog(root: Path) -> tuple[bytes, str, list[str]]:
@@ -72,7 +128,10 @@ def write_package(out: Path, name: str, payload: dict[str, bytes]) -> tuple[str,
     with archive_path.open("wb") as destination:
         with gzip.GzipFile(filename="", mode="wb", fileobj=destination, mtime=0) as compressed:
             with tarfile.open(fileobj=compressed, mode="w") as archive:
-                content_files = {**payload, "manifest.json": json.dumps(manifest, separators=(",", ":")).encode()}
+                content_files = {
+                    **payload,
+                    "manifest.json": json.dumps(manifest, separators=(",", ":")).encode(),
+                }
                 for path, content in sorted(content_files.items()):
                     entry = tarfile.TarInfo(path)
                     entry.size = len(content)
@@ -81,8 +140,7 @@ def write_package(out: Path, name: str, payload: dict[str, bytes]) -> tuple[str,
     return name, hashlib.sha256(archive_path.read_bytes()).hexdigest()
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parents[1]
+def build_bundle(root: Path) -> tuple[str, str]:
     version = (root / "version.txt").read_text().strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?", version):
         raise SystemExit("invalid release version")
@@ -108,6 +166,7 @@ def main() -> None:
     total_bytes = 0
     for site_id in declared_ids:
         site_dir = sites_root / site_id
+        site_files: dict[str, bytes] = {}
         for file in sorted(site_dir.rglob("*")):
             if file.is_symlink():
                 raise SystemExit("sites cannot contain symbolic links")
@@ -123,9 +182,11 @@ def main() -> None:
             total_bytes += len(data)
             if total_files > MAX_TOTAL_FILES or total_bytes > MAX_TOTAL_BYTES:
                 raise SystemExit("site bundle exceeds static file or byte budget")
+            site_files[rel] = data
             static_files[f"sites/{site_id}/{rel}"] = data
-        if f"sites/{site_id}/index.html" not in static_files:
+        if "index.html" not in site_files:
             raise SystemExit(f"missing index.html for site: {site_id}")
+        verify_relative_links(site_id, site_files)
 
     out = root / "dist"
     out.mkdir(exist_ok=True)
@@ -135,6 +196,12 @@ def main() -> None:
     (out / "release.json").write_text(
         json.dumps({"version": version, "archives": archives}, indent=2) + "\n"
     )
+    return archive_name, archive_sha
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parents[1]
+    build_bundle(root)
 
 
 if __name__ == "__main__":
