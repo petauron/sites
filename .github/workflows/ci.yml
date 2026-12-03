@@ -52,7 +52,8 @@ jobs:
         run: |
           set -eu
           sh -n scripts/classify-ci-changes.sh
-          python3 -m py_compile scripts/package.py scripts/publish_r2.py
+          python3 -m py_compile scripts/package.py scripts/publish_r2.py scripts/test_package.py
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
           manifest_version="$(jq -ser '
             if length == 1
                and (.[0] | type == "object" and length == 1)

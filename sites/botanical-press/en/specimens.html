@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="Filter seasonal herbarium plates by collection season.">
+<title>Specimens · Botanical Press</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="alternate" hreflang="zh-CN" href="../specimens.html">
+<script defer src="../assets/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="index.html"><span>Botanical Press</span></a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="index.html">Home</a>
+      <a href="specimens.html">Specimens</a>
+    </nav>
+    <nav class="lang" aria-label="Language">
+      <a href="../specimens.html" lang="zh-CN">中文</a>
+      <a href="specimens.html" lang="en" aria-current="true">EN</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="section">
+    <div class="section-head">
+      <h1>Selected specimens</h1>
+      <div class="filters" role="group" aria-label="Filter by season">
+        <button class="filter-btn" type="button" data-filter="all" aria-pressed="true">All</button>
+        <button class="filter-btn" type="button" data-filter="spring" aria-pressed="false">Spring</button>
+        <button class="filter-btn" type="button" data-filter="autumn" aria-pressed="false">Autumn</button>
+        <button class="filter-btn" type="button" data-filter="winter" aria-pressed="false">Winter</button>
+      </div>
+    </div>
+    <div class="grid">
+      <article class="card" data-season="spring">
+        <img src="../assets/plate-fern.svg" alt="Wood fern plate">
+        <h3>Wood Fern</h3>
+        <p class="latin">Dryopteris crassirhizoma</p>
+        <div class="meta-row"><span class="pill">Spring</span><span>Shaded ravine · 480m</span></div>
+      </article>
+      <article class="card" data-season="autumn">
+        <img src="../assets/plate-ginkgo.svg" alt="Ginkgo biloba plate">
+        <h3>Ginkgo</h3>
+        <p class="latin">Ginkgo biloba</p>
+        <div class="meta-row"><span class="pill">Autumn</span><span>Stone trail · 220m</span></div>
+      </article>
+      <article class="card" data-season="winter">
+        <img src="../assets/plate-camellia.svg" alt="Camellia japonica plate">
+        <h3>Camellia</h3>
+        <p class="latin">Camellia japonica</p>
+        <div class="meta-row"><span class="pill">Winter</span><span>Moist hillside · 360m</span></div>
+      </article>
+    </div>
+  </section>
+</main>
+<footer class="wrap footer">
+  <span>Botanical Press · Specimen Index</span>
+  <a href="index.html">Back to home</a>
+</footer>
+</body>
+</html>
