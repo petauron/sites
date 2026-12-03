@@ -272,7 +272,7 @@ if (comparison) {
       const crop = panel.querySelector(".crop");
       const image = crop.querySelector("img");
       crop.dataset.view = view;
-      image.src = coat.dataset.src + "-" + view + ".jpg";
+      image.src = coat.dataset.src + "-" + view + ".webp";
       image.alt = coat.textContent + " · " + viewButtons[view].textContent;
       panel.querySelector("[data-detail]").textContent = JSON.parse(coat.dataset.angles)[view];
       panel.querySelector("figcaption a").href = "coat-" + coat.value + ".html";
