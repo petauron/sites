@@ -107,10 +107,10 @@ class CheckRepoTests(unittest.TestCase):
         self.write(path, "{}")
         self.assert_violation("forbidden dependency manifest or runtime file", path)
         path = "sites/demo/dist/images/note.svg"
-        secret = "gh" + "p_fixture"
-        self.write(path, f'<svg viewBox="0 0 1 1"><desc>{secret}</desc></svg>')
+        fixture_marker = "gh" + "p_fixture"
+        self.write(path, f'<svg viewBox="0 0 1 1"><desc>{fixture_marker}</desc></svg>')
         self.assert_violation("credential token prefix", path)
-        self.assertNotIn(secret, "\n".join(check_repo(self.root)))
+        self.assertNotIn(fixture_marker, "\n".join(check_repo(self.root)))
 
     def test_action_pinning_and_artifact_rules(self):
         for action, message in (
