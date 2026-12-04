@@ -4,15 +4,19 @@
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
+from html import unescape
 from html.parser import HTMLParser
 from ipaddress import IPv4Address, IPv4Network
 from itertools import takewhile
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tokenize
+from urllib.parse import unquote
+from xml.etree import ElementTree
 
 from package import load_catalog
 
@@ -24,7 +28,7 @@ FORBIDDEN_NAMES = {
     "Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
 }
 FORBIDDEN_NAME_PATTERN = re.compile(r"requirements-.*\.txt|Dockerfile\..*")
-TEXT_SUFFIXES = {".md", ".json", ".yml", ".yaml", ".py", ".sh", ".html", ".css", ".js", ".txt"}
+TEXT_SUFFIXES = {".md", ".json", ".yml", ".yaml", ".py", ".sh", ".html", ".css", ".js", ".svg", ".txt"}
 PRIVATE_NETWORKS = tuple(map(IPv4Network, (
     "10.0.0." + "0/8",
     "172.16.0." + "0/12",
@@ -55,20 +59,53 @@ PINNED_ACTION = re.compile(r"[^@]+@[0-9a-f]{40}")
 
 EXTERNAL_URL = re.compile(r"^(?:https?://|//)", re.IGNORECASE)
 URL_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
+URL_NORMALIZATION = str.maketrans("\\", "/", "\t\r\n")
+LINK_RESOURCE_RELATIONS = {
+    "apple-touch-icon", "apple-touch-icon-precomposed", "apple-touch-startup-image",
+    "compression-dictionary", "dns-prefetch", "icon", "import", "manifest", "mask-icon",
+    "modulepreload", "pingback", "preconnect", "prefetch", "preload", "prerender",
+    "serviceworker", "stylesheet", "subresource",
+}
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 CSS_IMPORT = re.compile(r"@import\b", re.IGNORECASE)
 CSS_EXTERNAL_URL = re.compile(r"""\burl\(\s*['"]?\s*(?:https?://|//)""", re.IGNORECASE)
-JS_SINK = re.compile(
-    r"\.\s*(?:innerHTML|outerHTML)\b|\bdocument\s*\.\s*write\s*\(|\beval\s*\(|\bnew\s+Function\s*\("
+CSS_KEYFRAMES = re.compile(r"@keyframes\b", re.IGNORECASE)
+CSS_MOTION = re.compile(
+    r"(?:^|(?<=[;{]))\s*(?:transition(?:-duration)?|animation(?:-name)?)\s*:\s*([^;}]+)",
+    re.IGNORECASE,
 )
+CSS_NONE = re.compile(r"none(?:\s*!\s*important)?", re.IGNORECASE)
+CSS_REDUCED_MOTION = re.compile(
+    r"@media\b[^{};]*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)[^{};]*\{", re.IGNORECASE,
+)
+JS_SINK = re.compile(
+    r"(?:\.|\?\.) (?:innerHTML|outerHTML)(?= |$)"
+    r"|(?:^| )(?:insertAdjacentHTML|eval|Function) (?:\?\. )?\("
+    r"|(?:^| )document (?:\.|\?\.) write(?:ln)? (?:\?\. )?\("
+)
+JS_LEXEME = re.compile(
+    r"""(?P<space>\s+)|(?P<comment>//[^\r\n]*|/\*[\s\S]*?\*/)"""
+    r"""|(?P<literal>"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')"""
+    r"""|(?P<word>[\w$]+)|\?\.|=>|\.\.\.|[^\s]"""
+)
+JS_TEMPLATE_PART = re.compile(r"(?:\\[\s\S]|[^\\$\x60]|\$(?!\{))*(?:(?P<interpolation>\$\{)|\x60|$)")
+JS_REGEX = re.compile(r"/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\[\r\n])+/[a-z]*")
+JS_GROUP_ENDS = {"(": ")", "[": "]", "{": "}"}
+JS_EXPRESSION_PREFIXES = {
+    "=", "(", "[", ",", ":", "?", "!", "&", "|", ";", "=>", "return", "throw", "case",
+}
+JS_CONTROL_HEADERS = {"if", "for", "while", "switch", "with", "catch", "await"}
+JS_LINE_BREAK = re.compile(r"[\r\n\u2028\u2029]")
+ARIA_LABEL_ATTRIBUTES = ("aria-labelledby", "aria-describedby")
 
 
 def _repo_files(directory: Path) -> Iterator[Path]:
     for parent, dirs, files in os.walk(directory):
-        dirs[:] = [name for name in dirs if name not in {".git", "dist"}]
+        current = Path(parent)
+        dirs[:] = [name for name in dirs if name != ".git" and not (current == directory and name == "dist")]
         for name in files:
             if name != ".git":
-                yield Path(parent) / name
+                yield current / name
 
 
 def _read_text(path: Path, root: Path, errors: list[str]) -> str | None:
@@ -251,11 +288,24 @@ def check_privacy_and_secrets(root: Path) -> list[str]:
     return errors
 
 
+def _srcset_urls(srcset: str) -> Iterator[str]:
+    while srcset := srcset.lstrip(" \t\r\n\f,"):
+        url, *rest = srcset.split(maxsplit=1)
+        yield url.rstrip(",")
+        srcset = rest[0] if rest else ""
+        # Commas within a URL (including data URLs) are part of that URL.
+        # After a descriptor, the next comma starts a new candidate.
+        if not url.endswith(","):
+            srcset = srcset.partition(",")[2]
+
+
 class _PageChecks(HTMLParser):
     def __init__(self, path: Path) -> None:
         super().__init__()
         self.path = path
         self.errors: list[str] = []
+        self.ids: set[str] = set()
+        self.id_references: list[tuple[str, str, tuple[int, int]]] = []
         self.has_lang = False
         self.has_viewport = False
         self.has_heading = False
@@ -270,9 +320,18 @@ class _PageChecks(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # Preserve the first attribute value, as browsers do for duplicates.
         values = dict(reversed(attrs))
+        if element_id := values.get("id"):
+            self.ids.add(element_id)
+        href = (values.get("href") or "").strip()
+        if href.startswith("#") and len(href) > 1:
+            self.id_references.append(("href", unquote(href[1:]), self.getpos()))
+        for name in (*ARIA_LABEL_ATTRIBUTES, "aria-controls"):
+            for reference in (values.get(name) or "").split():
+                self.id_references.append((name, reference, self.getpos()))
+
         if any(name.startswith("on") for name, _ in attrs):
             self.report("inline event handler is forbidden")
-        if tag in {"iframe", "object", "embed"}:
+        if tag in {"iframe", "object", "embed", "style"}:
             self.report(f"<{tag}> is forbidden")
         if tag == "html":
             self.has_lang |= bool((values.get("lang") or "").strip())
@@ -287,14 +346,19 @@ class _PageChecks(HTMLParser):
 
         if tag in {"script", "img", "source"}:
             url = values.get("src") or ""
-        elif tag == "link" and "stylesheet" in (values.get("rel") or "").lower().split():
+        elif tag == "link" and LINK_RESOURCE_RELATIONS.intersection((values.get("rel") or "").lower().split()):
             url = values.get("href") or ""
         else:
             return
-        url = url.translate(str.maketrans("\\", "/", "\t\r\n")).strip()
+        url = url.translate(URL_NORMALIZATION).strip()
         external = EXTERNAL_URL.match(url)
         if external:
             self.report(f"external URL on <{tag}> is forbidden")
+        if tag in {"img", "source"} and any(
+            EXTERNAL_URL.match(candidate.translate(URL_NORMALIZATION).strip())
+            for candidate in _srcset_urls(values.get("srcset") or "")
+        ):
+            self.report(f"external URL in <{tag}> srcset is forbidden")
         if tag == "script":
             self.script_position = self.getpos()
             self.script_has_body = False
@@ -331,6 +395,9 @@ def _check_html(path: Path, source: str) -> list[str]:
         parser.close()
     except AssertionError:
         parser.report("invalid HTML markup")
+    for attribute, target, position in parser.id_references:
+        if target not in parser.ids:
+            parser.report(f"{attribute} references missing ID {target!r}", position)
     if parser.script_position is not None:
         parser.report("unclosed <script> element", parser.script_position)
     for valid, message in (
@@ -342,6 +409,233 @@ def _check_html(path: Path, source: str) -> list[str]:
         if not valid:
             parser.errors.append(f"{path}: {message}")
     return parser.errors
+
+
+def _check_svg(path: Path, source: str) -> list[str]:
+    try:
+        svg = ElementTree.fromstring(source)
+    except ElementTree.ParseError as error:
+        return [f"{path}: invalid SVG XML ({error})"]
+    if svg.tag.rsplit("}", 1)[-1] != "svg":
+        return [f"{path}: root element must be <svg>"]
+
+    errors = []
+    if not svg.get("viewBox", "").strip():
+        errors.append(f"{path}: SVG requires a non-empty viewBox")
+    ids = {element.get("id") for element in svg.iter() if element.get("id")}
+    for element in svg.iter():
+        tag = element.tag.rsplit("}", 1)[-1]
+        if tag.lower() in {"script", "foreignobject", "style"}:
+            errors.append(f"{path}: SVG <{tag}> is forbidden")
+        for name, value in element.attrib.items():
+            attribute = name.rsplit("}", 1)[-1].lower()
+            if attribute.startswith("on"):
+                errors.append(f"{path}: SVG inline event handler {attribute!r} is forbidden")
+            if attribute == "href" and EXTERNAL_URL.match(value.translate(URL_NORMALIZATION).strip()):
+                errors.append(f"{path}: external SVG href on <{tag}> is forbidden")
+        for attribute in ARIA_LABEL_ATTRIBUTES:
+            for target in element.get(attribute, "").split():
+                if target not in ids:
+                    errors.append(f"{path}: {attribute} references missing ID {target!r}")
+    for svg_filter in svg.findall(".//{*}filter"):
+        turbulence = svg_filter.find(".//{*}feTurbulence")
+        saturation = svg_filter.find(".//{*}feColorMatrix[@type='saturate']")
+        if turbulence is not None and saturation is None:
+            name = svg_filter.get("id", "(unnamed)")
+            errors.append(f"{path}: filter {name!r} uses feTurbulence without feColorMatrix type=\"saturate\"")
+    return errors
+
+
+def _check_css(path: Path, source: str) -> list[str]:
+    css = CSS_COMMENT.sub("", source)
+    errors = []
+    if CSS_IMPORT.search(css):
+        errors.append(f"{path}: CSS @import is forbidden")
+    if CSS_EXTERNAL_URL.search(css):
+        errors.append(f"{path}: external CSS url() is forbidden")
+    motion = CSS_KEYFRAMES.search(css) or any(
+        value.strip() and not CSS_NONE.fullmatch(value.strip())
+        for value in CSS_MOTION.findall(css)
+    )
+    if motion and not CSS_REDUCED_MOTION.search(css):
+        errors.append(f"{path}: CSS motion requires @media (prefers-reduced-motion: reduce)")
+    return errors
+
+
+def _js_tokens(source: str) -> Iterator[re.Match[str]]:
+    offset = 0
+    previous = ";"
+    template = False
+    braces = 0
+    interpolations = []
+    while offset < len(source):
+        if template:
+            part = JS_TEMPLATE_PART.match(source, offset)
+            if part is None:
+                return
+            yield part
+            offset = part.end()
+            template = False
+            previous = "<literal>"
+            if part.lastgroup == "interpolation":
+                interpolations.append(braces)
+                braces += 1
+                previous = "("
+            continue
+        token = JS_LEXEME.match(source, offset)
+        if token[0] == "/" and previous in JS_EXPRESSION_PREFIXES:
+            token = JS_REGEX.match(source, offset) or token
+        offset = token.end()
+        if token.lastgroup in {"space", "comment"}:
+            continue
+        if token[0] == "\x60":
+            template = True
+            continue
+        if token[0] == "{":
+            braces += 1
+        elif token[0] == "}":
+            braces -= 1
+            if interpolations and braces == interpolations[-1]:
+                interpolations.pop()
+                template = True
+        yield token
+        previous = token[0]
+
+
+def _js_group_pairs(values: list[str]) -> dict[int, int]:
+    pairs = {}
+    openers = []
+    for index, value in enumerate(values):
+        if value in JS_GROUP_ENDS:
+            openers.append(index)
+        elif openers and value == JS_GROUP_ENDS[values[openers[-1]]]:
+            pairs[openers.pop()] = index
+    return pairs
+
+
+def _js_binding_status(values: list[str], pairs: dict[int, int], start: int) -> int | None:
+    if values[start] == "...":
+        start += 1
+    if values[start] == "status":
+        return start
+    if values[start] not in {"{", "["} or start not in pairs:
+        return None
+
+    end = pairs[start]
+    index = start + 1
+    while index < end:
+        if index == start + 1 or values[index - 1] == ",":
+            after_key = pairs.get(index, index) + 1
+            binding = after_key + 1 if values[start] == "{" and values[after_key] == ":" else index
+            found = _js_binding_status(values, pairs, binding)
+            if found is not None:
+                return found
+        index = pairs.get(index, index) + 1
+    return None
+
+
+def _js_ends_on_line_break(source: str, tokens: list[re.Match[str]], index: int) -> bool:
+    previous = tokens[index - 1]
+    current = tokens[index]
+    gap = source[previous.end():current.start()]
+    return (
+        JS_LINE_BREAK.search(gap) is not None
+        and (
+            previous.lastgroup in {"word", "literal"}
+            or previous.re in {JS_REGEX, JS_TEMPLATE_PART}
+            or previous[0] in {")", "]", "}"}
+        )
+        and previous[0] not in {
+            "new", "await", "yield", "void", "typeof", "delete", "in", "instanceof", "function", "class", "extends",
+        }
+        and current.lastgroup == "word"
+        and current[0] not in {"in", "instanceof", "extends"}
+    )
+
+
+def _js_declaration_status(
+    source: str, tokens: list[re.Match[str]], values: list[str], pairs: dict[int, int], start: int,
+) -> int | None:
+    while start < len(tokens):
+        found = _js_binding_status(values, pairs, start)
+        if found is not None:
+            return found
+        index = pairs.get(start, start) + 1
+        if values[index] == "=":
+            index += 1
+            while values[index] and values[index] not in {",", ";", ")", "]", "}"}:
+                if values[index - 1] != "=" and _js_ends_on_line_break(source, tokens, index):
+                    break
+                index = pairs.get(index, index) + 1
+        if values[index] != ",":
+            return None
+        start = index + 1
+    return None
+
+
+def _js_global_status(source: str, tokens: list[re.Match[str]], values: list[str]) -> Iterator[int]:
+    pairs = _js_group_pairs(values)
+    openers = {end: start for start, end in pairs.items()}
+    scope = []
+    function_bodies = set()
+    for index, value in enumerate(values[:-1]):
+        previous = values[index - 1]
+        if index in pairs:
+            if value == "{" and previous == ")" and index - 1 in openers:
+                parameters = openers[index - 1]
+                # Shorthand methods have a name before their parameter list.
+                # A call followed by a separate block has a line break here.
+                if (
+                    scope and values[scope[-1]] == "{" and parameters > 0
+                    and tokens[parameters - 1].lastgroup == "word"
+                    and values[parameters - 1] not in JS_CONTROL_HEADERS
+                    and not JS_LINE_BREAK.search(source, tokens[index - 1].end(), tokens[index].start())
+                ):
+                    function_bodies.add(index)
+            scope.append(index)
+        elif scope and index == pairs[scope[-1]]:
+            scope.pop()
+        elif value == "=>" and values[index + 1] == "{":
+            function_bodies.add(index + 1)
+        elif value == "function" and previous not in {".", "?."}:
+            name = index + (2 if values[index + 1] == "*" else 1)
+            parameters = name if values[name] == "(" else name + 1
+            if parameters not in pairs or values[parameters] != "(":
+                continue
+            body = pairs[parameters] + 1
+            if values[body] == "{":
+                function_bodies.add(body)
+            prefix = index - 1 if previous == "async" else index
+            if (
+                not scope and values[name] == "status"
+                and (prefix == 0 or values[prefix - 1] in {";", "}", "export", "default"}
+                     or _js_ends_on_line_break(source, tokens, prefix))
+            ):
+                yield name
+        elif value in {"const", "let", "var"} and previous not in {".", "?."}:
+            if scope and (value != "var" or any(block in function_bodies for block in scope)):
+                continue
+            found = _js_declaration_status(source, tokens, values, pairs, index + 1)
+            if found is not None:
+                yield found
+
+
+def _check_js(path: Path, source: str) -> list[str]:
+    tokens = list(_js_tokens(source))
+    # Keep literal text opaque and retain the executable parts of templates.
+    values = [
+        "{" if token.lastgroup == "interpolation"
+        else "<literal>" if token.lastgroup == "literal" or token.re in {JS_REGEX, JS_TEMPLATE_PART}
+        else token[0]
+        for token in tokens
+    ]
+    errors = []
+    if JS_SINK.search(" ".join(values)):
+        errors.append(f"{path}: unsafe JavaScript DOM/code sink")
+    for index in _js_global_status(source, tokens, values + [""]):
+        line = source.count("\n", 0, tokens[index].start()) + 1
+        errors.append(f"{path}:{line}: top-level status declaration shadows window.status")
+    return errors
 
 
 def _check_site_modes(root: Path) -> list[str]:
@@ -367,7 +661,7 @@ def _check_site_modes(root: Path) -> list[str]:
 def check_static_sites(root: Path) -> list[str]:
     errors = _check_site_modes(root)
     try:
-        _, _, ids = load_catalog(root)
+        catalog, _, ids = load_catalog(root)
     except (OSError, ValueError, SystemExit):
         errors.append("sites.json: missing or invalid site catalog")
         return errors
@@ -380,30 +674,38 @@ def check_static_sites(root: Path) -> list[str]:
         for site_id in set(re.findall(r"`sites/([^`/\s]+)/index\.html`", readme)) - set(ids):
             errors.append(f"README.md: stale site entry `sites/{site_id}/index.html`")
 
-    for site_id in ids:
-        site_dir = root / "sites" / site_id
-        for name in ("index.html", "en/index.html"):
-            entry = site_dir / name
+    sites_root = root / "sites"
+    brands = {}
+    for site in json.loads(catalog)["sites"]:
+        site_id = site["id"]
+        for language, name in (("zh-CN", "index.html"), ("en", "en/index.html")):
+            brand = site["name"][language]
+            entry = sites_root / site_id / name
+            brands[entry] = brand
+            if readme is not None and brand not in readme:
+                errors.append(f"README.md: missing {language} brand name {brand!r} for {site_id}")
             if not entry.is_file():
                 errors.append(f"{entry.relative_to(root)}: missing bilingual entry page")
-        for path in site_dir.rglob("*"):
-            suffix = path.suffix.lower()
-            if suffix not in {".html", ".css", ".js"} or not path.is_file():
-                continue
-            source = _read_text(path, root, errors)
-            if source is None:
-                continue
-            rel = path.relative_to(root)
-            if suffix == ".html":
-                errors.extend(_check_html(rel, source))
-            elif suffix == ".css":
-                css = CSS_COMMENT.sub("", source)
-                if CSS_IMPORT.search(css):
-                    errors.append(f"{rel}: CSS @import is forbidden")
-                if CSS_EXTERNAL_URL.search(css):
-                    errors.append(f"{rel}: external CSS url() is forbidden")
-            elif JS_SINK.search(source):
-                errors.append(f"{rel}: unsafe JavaScript DOM/code sink")
+
+    for path in sites_root.rglob("*"):
+        suffix = path.suffix.lower()
+        if suffix not in {".html", ".css", ".js", ".svg"} or not path.is_file():
+            continue
+        source = _read_text(path, root, errors)
+        if source is None:
+            continue
+        rel = path.relative_to(root)
+        if suffix == ".html":
+            brand = brands.get(path)
+            if brand is not None and brand not in unescape(source):
+                errors.append(f"{rel}: missing catalog brand name {brand!r}")
+            errors.extend(_check_html(rel, source))
+        elif suffix == ".svg":
+            errors.extend(_check_svg(rel, source))
+        elif suffix == ".css":
+            errors.extend(_check_css(rel, source))
+        else:
+            errors.extend(_check_js(rel, source))
     return errors
 
 

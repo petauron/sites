@@ -29,7 +29,7 @@ jobs:
 PAGE = """\
 <!doctype html>
 <html lang="en">
-<head><meta name="Viewport" content="width=device-width"></head>
+<head><title>Demo</title><meta name="Viewport" content="width=device-width"></head>
 <body>
   <h1>A <span>heading</span></h1>
   <img src="/leaf.svg" alt=" A leaf ">
@@ -42,6 +42,7 @@ PAGE = """\
 """
 WORKFLOW_PATH = ".github/workflows/ci.yml"
 PAGE_PATH = "sites/demo/en/index.html"
+SVG_PATH = "sites/demo/assets/leaf.svg"
 
 
 class CheckRepoTests(unittest.TestCase):
@@ -55,8 +56,8 @@ class CheckRepoTests(unittest.TestCase):
             "defaultSite": "demo",
             "sites": [{"id": "demo", "name": localized, "description": localized, "entry": "index.html"}],
         }))
-        self.write("README.md", "| `demo` | `sites/demo/index.html` |\n")
-        self.write("sites/demo/index.html", PAGE.replace('lang="en"', 'lang="zh-CN"'))
+        self.write("README.md", "| `demo` | Demo / 示例 | `sites/demo/index.html` |\n")
+        self.write("sites/demo/index.html", PAGE.replace('lang="en"', 'lang="zh-CN"').replace(">Demo<", ">示例<"))
         self.write(PAGE_PATH, PAGE)
         self.write("sites/demo/app.js", "document.querySelector('h1').textContent = 'Demo';\n")
         self.write("sites/demo/style.css", 'body { background: url("/paper.svg"); }\n')
@@ -95,11 +96,21 @@ class CheckRepoTests(unittest.TestCase):
                 self.assert_violation("forbidden dependency manifest or runtime file", f"extra/nested/{name}")
                 path.unlink()
 
-    def test_git_and_dist_directories_are_ignored(self):
+    def test_git_and_root_dist_directories_are_ignored(self):
         self.write("dist/package.json", "")
         self.write("dist/receipt.txt", "gh" + "p_fixture")
         self.write("other/.git/compose.yml", "192.168." + "1.2")
         self.assertEqual(check_repo(self.root), [])
+
+    def test_nested_site_dist_is_checked_for_manifests_and_secrets(self):
+        path = "sites/demo/dist/package.json"
+        self.write(path, "{}")
+        self.assert_violation("forbidden dependency manifest or runtime file", path)
+        path = "sites/demo/dist/images/note.svg"
+        secret = "gh" + "p_fixture"
+        self.write(path, f'<svg viewBox="0 0 1 1"><desc>{secret}</desc></svg>')
+        self.assert_violation("credential token prefix", path)
+        self.assertNotIn(secret, "\n".join(check_repo(self.root)))
 
     def test_action_pinning_and_artifact_rules(self):
         for action, message in (
@@ -201,15 +212,115 @@ class CheckRepoTests(unittest.TestCase):
     def test_both_bilingual_pages_are_required(self):
         for path in ("sites/demo/index.html", PAGE_PATH):
             with self.subTest(path=path):
-                (self.root / path).unlink()
-                self.assert_violation("missing bilingual entry page", path)
+                page = self.root / path
+                source = page.read_bytes()
+                page.unlink()
+                try:
+                    self.assertEqual(check_repo(self.root), [f"{path}: missing bilingual entry page"])
+                finally:
+                    page.write_bytes(source)
 
     def test_readme_missing_id_and_stale_entry(self):
-        self.write("README.md", "| demo | `sites/removed/index.html` |\n")
+        self.write("README.md", "| demo | Demo / 示例 | `sites/removed/index.html` |\n")
         self.assertEqual(check_repo(self.root), [
             "README.md: missing site ID `demo`",
             "README.md: stale site entry `sites/removed/index.html`",
         ])
+
+    def test_each_catalog_brand_must_appear_in_readme(self):
+        readme = (self.root / "README.md").read_text()
+        for language, brand in (("en", "Demo"), ("zh-CN", "示例")):
+            with self.subTest(language=language):
+                self.write("README.md", readme.replace(brand, "Other brand"))
+                self.assertEqual(check_repo(self.root), [f"README.md: missing {language} brand name {brand!r} for demo"])
+
+    def test_home_pages_require_their_localized_brand(self):
+        for path, brand, wrong_brand in (
+            ("sites/demo/index.html", "示例", "Demo"),
+            (PAGE_PATH, "Demo", "示例"),
+        ):
+            with self.subTest(path=path):
+                source = (self.root / path).read_text()
+                self.write(path, source.replace(brand, wrong_brand))
+                self.assertEqual(check_repo(self.root), [f"{path}: missing catalog brand name {brand!r}"])
+                self.write(path, source)
+
+    def test_valid_svg_with_references_and_saturated_turbulence_filter(self):
+        self.write(SVG_PATH, """\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-labelledby="title label">
+  <title id="title">Leaf</title>
+  <desc id="description">Leaf with a grain texture</desc>
+  <g aria-describedby="description"><path id="label" d="M0 0L32 32"/></g>
+  <filter id="grain"><feTurbulence/><feColorMatrix type="saturate" values="0"/></filter>
+</svg>
+""")
+        self.assertEqual(check_repo(self.root), [])
+
+    def test_svg_requires_well_formed_xml_svg_root_and_non_empty_viewbox(self):
+        for markup, message in (
+            ('<svg viewBox="0 0 1 1"><g></svg>', "invalid SVG XML"),
+            ('<notsvg viewBox="0 0 1 1"/>', "root element must be <svg>"),
+            ("<svg/>", "non-empty viewBox"),
+            ('<svg viewBox="  "/>', "non-empty viewBox"),
+        ):
+            with self.subTest(markup=markup):
+                self.write(SVG_PATH, markup)
+                self.assert_violation(message, SVG_PATH)
+
+    def test_svg_label_and_description_ids_must_resolve(self):
+        self.write(SVG_PATH, """\
+<svg viewBox="0 0 1 1" aria-labelledby="known missing-title">
+  <g id="known" aria-describedby="missing-description"/>
+</svg>
+""")
+        self.assertEqual(check_repo(self.root), [
+            f"{SVG_PATH}: aria-describedby references missing ID 'missing-description'",
+            f"{SVG_PATH}: aria-labelledby references missing ID 'missing-title'",
+        ])
+
+    def test_svg_turbulence_requires_saturation_in_the_same_filter(self):
+        for matrix in ("", '<feColorMatrix type="matrix"/>'):
+            with self.subTest(matrix=matrix):
+                self.write(SVG_PATH, f"""\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">
+  <filter id="grain"><feTurbulence/>{matrix}</filter>
+  <filter id="other"><feColorMatrix type="saturate" values="0"/></filter>
+</svg>
+""")
+                self.assert_violation('filter \'grain\' uses feTurbulence without feColorMatrix type="saturate"', SVG_PATH)
+
+    def test_root_and_nested_svgs_receive_structure_and_csp_checks(self):
+        for path in ("sites/demo/badge.svg", "sites/demo/en/media/icons/badge.svg"):
+            with self.subTest(path=path):
+                self.write(path, "<svg/>")
+                self.assert_violation("non-empty viewBox", path)
+                self.write(path, '<svg viewBox="0 0 1 1"><style>path{fill:red}</style></svg>')
+                self.assert_violation("SVG <style> is forbidden", path)
+                (self.root / path).unlink()
+
+    def test_svg_rejects_active_elements_event_handlers_and_external_href(self):
+        for markup, message in (
+            ("<script>console.log(1)</script>", "SVG <script> is forbidden"),
+            ("<foreignObject/>", "SVG <foreignObject> is forbidden"),
+            ("<style/>", "SVG <style> is forbidden"),
+            ('<path onload="draw()"/>', "SVG inline event handler 'onload'"),
+            ('<image href="http://example.com/img.svg"/>', "external SVG href on <image>"),
+            ('<image xlink:href="https://example.com/img.svg"/>', "external SVG href on <image>"),
+            ('<use href="//example.com/img.svg#leaf"/>', "external SVG href on <use>"),
+        ):
+            with self.subTest(markup=markup):
+                self.write(SVG_PATH, f'<svg viewBox="0 0 1 1" xmlns:xlink="http://www.w3.org/1999/xlink">{markup}</svg>')
+                self.assert_violation(message, SVG_PATH)
+
+    def test_svg_allows_local_href_and_xlink_href(self):
+        self.write(SVG_PATH, """\
+<svg viewBox="0 0 1 1" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <path id="leaf"/>
+  <use href="#leaf"/>
+  <image xlink:href="local.png"/>
+</svg>
+""")
+        self.assertEqual(check_repo(self.root), [])
 
     def test_invalid_catalog(self):
         self.write("sites.json", '{"sites": [{}]}')
@@ -243,6 +354,7 @@ class CheckRepoTests(unittest.TestCase):
             ('<iframe src="/demo"></iframe>', "<iframe> is forbidden"),
             ('<object data="/demo"></object>', "<object> is forbidden"),
             ('<embed src="/demo">', "<embed> is forbidden"),
+            ('<style>p { color: red; }</style>', "<style> is forbidden"),
         ):
             with self.subTest(markup=markup):
                 self.write(PAGE_PATH, PAGE.replace("</body>", markup + "</body>"))
@@ -265,6 +377,68 @@ class CheckRepoTests(unittest.TestCase):
                 self.write(PAGE_PATH, PAGE.replace("</body>", markup + "</body>"))
                 self.assert_violation(f"external URL on <{tag}>", PAGE_PATH)
 
+    def test_html_rejects_external_srcset_candidates(self):
+        for tag, srcset in (
+            ("img", "local.svg 1x,https://example.com/large.svg 2x"),
+            ("source", "local.svg, //example.com/large.svg 2x"),
+            ("source", "data:image/png;base64,AAAA 1x, //example.com/large.png 2x"),
+        ):
+            with self.subTest(tag=tag, srcset=srcset):
+                markup = f'<{tag} alt="Leaf" src="local.svg" srcset="{srcset}">'
+                self.write(PAGE_PATH, PAGE.replace("</body>", markup + "</body>"))
+                self.assert_violation(f"external URL in <{tag}> srcset", PAGE_PATH)
+
+    def test_html_allows_local_srcset_candidates_and_non_resource_links(self):
+        markup = """\
+<link rel="canonical" href="https://example.com/site">
+<link rel="alternate" hreflang="en" href="https://example.com/en">
+<link rel="preload" href="/leaf.svg" as="image">
+<img srcset="leaf.svg 1x, leaf-large.svg 2x" alt="Leaf">
+<source srcset="data:image/png;base64,AAAA 1x, large.png 2x">
+"""
+        self.write(PAGE_PATH, PAGE.replace("</body>", markup + "</body>"))
+        self.assertEqual(check_repo(self.root), [])
+
+    def test_html_rejects_external_resource_link_relations(self):
+        for rel in ("preconnect", "preload", "modulepreload", "dns-prefetch", "shortcut icon", "manifest", "prefetch"):
+            with self.subTest(rel=rel):
+                markup = f'<link rel="{rel}" href="//example.com/resource">'
+                self.write(PAGE_PATH, PAGE.replace("</head>", markup + "</head>"))
+                self.assert_violation("external URL on <link>", PAGE_PATH)
+
+    def test_undeclared_site_pages_use_the_same_checks(self):
+        path = "sites/undeclared/index.html"
+        self.write(path, PAGE.replace("</body>", '<style></style><a href="#missing">Jump</a></body>'))
+        self.assert_violation("<style> is forbidden", path)
+        self.assert_violation("href references missing ID 'missing'", path)
+
+    def test_html_local_fragment_and_aria_references_resolve_in_same_page(self):
+        markup = """\
+<a href="#first%2Dpanel">Jump</a>
+<a href="#">Back to top</a>
+<a href="../index.html#different-page">Elsewhere</a>
+<button aria-controls="first-panel second-panel" aria-labelledby="label" aria-describedby="details">Open</button>
+<div id="first-panel"></div><div id="second-panel"></div>
+<span id="label">Label</span><span id="details">Details</span>
+"""
+        self.write(PAGE_PATH, PAGE.replace("</body>", markup + "</body>"))
+        self.assertEqual(check_repo(self.root), [])
+
+    def test_nested_html_reports_missing_id_for_each_reference_attribute(self):
+        self.write("sites/demo/other.html", PAGE.replace("</body>", '<div id="only-on-other-page"></div></body>'))
+        path = "sites/demo/en/sections/detail.html"
+        self.write(path, PAGE.replace("</body>", """\
+<a href="#only-on-other-page">Jump</a>
+<button aria-controls="known missing-panel" aria-labelledby="missing-label" aria-describedby="missing-description">Open</button>
+<div id="known"></div>
+</body>"""))
+        for attribute, target in (
+            ("href", "only-on-other-page"), ("aria-controls", "missing-panel"),
+            ("aria-labelledby", "missing-label"), ("aria-describedby", "missing-description"),
+        ):
+            with self.subTest(attribute=attribute):
+                self.assert_violation(f"{attribute} references missing ID {target!r}", path)
+
     def test_css_imports_and_external_urls(self):
         path = "sites/demo/assets/fonts.css"
         for css, message in (
@@ -278,15 +452,92 @@ class CheckRepoTests(unittest.TestCase):
                 self.write(path, css)
                 self.assert_violation(message, path)
 
+    def test_css_motion_requires_reduced_motion_query_at_any_depth(self):
+        reduced_motion = "@media screen and (prefers-reduced-motion: reduce) { a { transition: none; } }"
+        for path, motion in (
+            ("sites/demo/motion.css", "@keyframes pulse { to { opacity: 0; } }"),
+            ("sites/demo/en/components/tile.css", "a { color: red; transition: opacity 1s; }"),
+            ("sites/demo/en/components/tile.css", "a { transition: none; transition-duration: 1s; }"),
+            ("sites/demo/en/components/tile.css", "a { animation: pulse 1s; }"),
+            ("sites/demo/en/components/tile.css", "a { animation-name: pulse; }"),
+        ):
+            with self.subTest(path=path, motion=motion):
+                self.write(path, f"{motion}\n/* {reduced_motion} */")
+                self.assert_violation("CSS motion requires @media (prefers-reduced-motion: reduce)", path)
+                self.write(path, f"{motion}\n{reduced_motion}")
+                self.assertEqual(check_repo(self.root), [])
+
+    def test_css_ignores_disabled_motion_comments_and_transition_custom_properties(self):
+        self.write("sites/demo/style.css", """\
+/* @keyframes disabled {} */
+:root { --transition: opacity 1s; }
+a { transition: none; animation: NONE !important; animation-name: none; }
+""")
+        self.assertEqual(check_repo(self.root), [])
+
     def test_javascript_dom_and_eval_sinks(self):
-        path = "sites/demo/assets/browser.js"
+        path = "sites/demo/en/components/browser.js"
         for js in (
             "node.innerHTML = html;", "node.outerHTML = html;", "document.write(html);",
-            "eval(code);", "new Function(code);",
+            "eval(code);", "new Function(code);", "Function(code);", "document.writeln(html);",
+            "node.insertAdjacentHTML('beforeend', html);", "document /* comment */ . writeln (html);",
+            'const target = "https://example.com"; node.insertAdjacentHTML("beforeend", target);',
+            'const label = \x60before ${document.writeln("html")} after\x60;',
         ):
             with self.subTest(js=js):
                 self.write(path, js)
                 self.assert_violation("unsafe JavaScript DOM/code sink", path)
+
+    def test_js_ignores_comments_and_preserves_urls_in_strings(self):
+        self.write("sites/demo/browser.js", r"""\
+// const status = 'ignored'; node.innerHTML = html;
+/* document.writeln(html);
+function status() {}
+node.insertAdjacentHTML('beforeend', html);
+*/
+const url = "https://example.com/page/*part*/";
+const help = "Use eval(code) and Function(code) as examples";
+const pattern = /https?:\/\/example\.com/;
+const escaped = 'single\'quote // still inside a string';
+const label = `https://example.com/${url} says "eval(code)"`;
+""")
+        self.assertEqual(check_repo(self.root), [])
+
+    def test_js_rejects_global_status_bindings_and_hoisted_var(self):
+        path = "sites/demo/browser.js"
+        for js in (
+            "const status = 'ready';", "let status;", "var status = 'ready';",
+            "const a = 1, status = 2;", "let a = call(1, 2),\n status = 2;",
+            'const a = \x60url ${config.url}\x60, status = 2;',
+            "const { status } = obj;", "const { key: status } = obj;",
+            "const { nested: { status = 1 } } = obj;", "let [first, ...status] = items;",
+            "function status() {}", "async function status() {}", "function* status() {}",
+            "if (ready) { var status = value; }", "for (var a = 0, status = ''; a < 2; a++) {}",
+            "work()\n{ var status = value; }",
+        ):
+            with self.subTest(js=js):
+                self.write(path, js)
+                self.assert_violation("top-level status declaration shadows window.status", path)
+
+    def test_js_allows_local_status_property_names_and_other_bindings(self):
+        self.write("sites/demo/assets/browser.js", """\
+const statusText = 'ready';
+const status$ = 'ready';
+const { status: local } = obj;
+const data = { status: statusText };
+const callback = function status() {};
+function announce() {
+    if (ready) { var status = statusText; }
+    return status;
+}
+(function () { var status = 'ready'; })();
+(() => { var status = 'ready'; })();
+const messages = { announce() { var status = 'ready'; } };
+if (ready) { const status = 'block scoped'; }
+const noSemicolon = 0
+doWork(), status = 'assignment';
+""")
+        self.assertEqual(check_repo(self.root), [])
 
     def test_git_site_mode_comes_from_index(self):
         def git(*args):
